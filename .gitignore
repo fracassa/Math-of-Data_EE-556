@@ -2,3 +2,8 @@
 __pycache__/
 .DS_Store
 *.ipynb_checkpoints/
+data/
+.ipynb_checkpoints/
+__pycache__/
+.venv/
+.DS_Store
