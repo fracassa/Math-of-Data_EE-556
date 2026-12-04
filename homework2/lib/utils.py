@@ -9,11 +9,6 @@ from matplotlib.patches import Polygon
 import numpy as np
 from tqdm.notebook import tqdm
 
-
-class FashionMNIST(dsets.FashionMNIST):
-    mirrors = ["https://raw.githubusercontent.com/zalandoresearch/fashion-mnist/master/data/fashion/"]
-
-
 def visualize_images(images, mode, epoch):
     # Make a grid
     img_grid = torchvision.utils.make_grid(images.detach().cpu(), nrow=10)
@@ -82,15 +77,10 @@ class GanTrainer():
         self.device=device
 
     def _snapshot(self, g, epoch):
-        """Save samples without updating the generator's batch statistics."""
-        was_training = g.training
-        g.eval()
-        try:
-            with torch.no_grad():
-                generated_images = g(self.fixed_noise)
-                visualize_images(generated_images, self.mode, epoch)
-        finally:
-            g.train(was_training)
+        """Save an image of the current generated samples"""
+        with torch.no_grad():
+            generated_images = g(self.fixed_noise)
+            visualize_images(generated_images, self.mode, epoch)  
 
 
     def alternating(self, n_epochs, f, g, f_optim, g_optim, alternating_update, f_ratio):
@@ -105,26 +95,27 @@ class GanTrainer():
                 l= alternating_update(self.step, f, g, f_optim, g_optim, noise, real, d_ratio=f_ratio)
                 bar.set_postfix_str(f"W1:{l:0.2} {'G' if self.step%f_ratio==0 else 'D'}")
 
+            # g.eval()
             self._snapshot(g, epoch)
 
 
 def train(f, g, f_optim, g_optim, alternating_update, batch_size=64, num_test_samples=100, 
           n_epochs=10, noise_dim=100, mode="spectral_norm", f_ratio=5, seed=1, device="cpu"):
     torch.manual_seed(seed)
-    device = torch.device(device)
-    if device.type == "cuda":
+    if device != "cpu":
         torch.cuda.manual_seed(seed)
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
+    device = torch.device(device)
+
+    # Load MNIST dataset
     transform = transforms.ToTensor()
 
-    train_dataset = FashionMNIST(root="./data", train=True, transform=transform, download=True)
+    train_dataset = dsets.FashionMNIST(root='./data', train=True, transform=transform, download=True)
     #train_dataset = dsets.CIFAR10(root='./data', train=True, transform=transform, download=True)
     #train_dataset = dsets.CelebA(root='./data', split = 'train', target_type = 'attr', transform=transform, download=True)
 
-    # Fashion-MNIST labels 0 and 2 are T-shirts/tops and pullovers.
-    targets = train_dataset.targets
-    indices = torch.where((targets == 0) | (targets == 2))[0].tolist()
+    indices = [i for i, (img, label) in enumerate(train_dataset) if label in  [0,2]]
 
     mnist_subset = torch.utils.data.Subset(train_dataset, indices)
     train_loader = torch.utils.data.DataLoader(mnist_subset, batch_size=batch_size, shuffle=True)
